@@ -31,7 +31,7 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-    - name: Setup Android SDK and NDK
+      - name: Setup Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'ndk;27.0.12077973'
