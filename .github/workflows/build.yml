@@ -10,54 +10,84 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
+      # 1. Download source
       - name: Download launcher source
         run: |
-          git clone --recurse-submodules \
+          git clone --depth 1 --recurse-submodules \
             https://github.com/ZalithLauncher/ZalithLauncher2.git source
 
+      # 2. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
+      # 3. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
+      # 4. Setup Rust
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
 
+      # 5. Setup Android SDK and NDK
       - name: Setup Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'ndk;27.0.12077973'
 
+      # 6. Configure Android NDK
       - name: Configure NDK
         run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> $GITHUB_ENV
-          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.0.12077973" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
 
+          test -d "$ANDROID_HOME/ndk/27.0.12077973"
+          echo "Android NDK successfully configured"
+
+      # 7. Install cargo-ndk
       - name: Install cargo-ndk
         run: |
-          mkdir -p "$HOME/.cargo/bin"
-          curl -L https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-gnu-v4.1.2.tgz \
-            | tar xz -C "$HOME/.cargo/bin" --strip-components=1
-          chmod +x "$HOME/.cargo/bin/cargo-ndk*"
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+          cargo install cargo-ndk --version 4.1.2 --locked
 
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+          cargo-ndk --version
+
+      # 8. Build APK
       - name: Build APK
         working-directory: source
         run: |
           chmod +x gradlew
-          ./gradlew ZalithLauncher:assembleDebug -Darch=arm64
 
+          ./gradlew :ZalithLauncher:assembleDebug \
+            -Darch=arm64 \
+            --stacktrace
+
+      # 9. Verify APK
+      - name: Verify APK
+        run: |
+          APK="source/ZalithLauncher/build/outputs/apk/debug"
+
+          if ! ls "$APK"/*.apk >/dev/null 2>&1; then
+            echo "ERROR: APK was not generated"
+            exit 1
+          fi
+
+          echo "APK successfully generated:"
+          ls -lh "$APK"/*.apk
+
+      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VOID-VISUALS-2-TEST
           path: source/ZalithLauncher/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
