@@ -10,80 +10,78 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
-      # 1. Download source
       - name: Download launcher source
-        run: |
-          git clone --depth 1 --recurse-submodules \
-            https://github.com/ZalithLauncher/ZalithLauncher2.git source
+        uses: actions/checkout@v4
+        with:
+          repository: ZalithLauncher/ZalithLauncher2
+          ref: main
+          submodules: recursive
+          path: source
 
-      # 2. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      # 3. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      # 4. Setup Rust
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
 
-      # 5. Setup Android SDK and NDK
       - name: Setup Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'ndk;27.0.12077973'
 
-      # 6. Configure Android NDK
-      - name: Configure NDK
+      - name: Configure Android NDK
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
 
-          test -d "$ANDROID_HOME/ndk/27.0.12077973"
-          echo "Android NDK successfully configured"
+          test -d "$ANDROID_NDK_HOME"
+          echo "Android NDK is ready"
 
-      # 7. Install cargo-ndk
       - name: Install cargo-ndk
         run: |
           cargo install cargo-ndk --version 4.1.2 --locked
 
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-          cargo-ndk --version
+          cargo ndk --version
 
-      # 8. Build APK
-      - name: Build APK
+      - name: Check project structure
         working-directory: source
         run: |
+          test -f gradlew
           chmod +x gradlew
+          echo "Gradle wrapper found"
 
+      - name: Build Android APK
+        working-directory: source
+        run: |
           ./gradlew :ZalithLauncher:assembleDebug \
             -Darch=arm64 \
+            --no-daemon \
             --stacktrace
 
-      # 9. Verify APK
       - name: Verify APK
         run: |
-          APK="source/ZalithLauncher/build/outputs/apk/debug"
+          APK_DIR="source/ZalithLauncher/build/outputs/apk/debug"
 
-          if ! ls "$APK"/*.apk >/dev/null 2>&1; then
-            echo "ERROR: APK was not generated"
+          if ! find "$APK_DIR" -maxdepth 1 -name "*.apk" -print -quit | grep -q ".apk"; then
+            echo "APK was not generated"
             exit 1
           fi
 
-          echo "APK successfully generated:"
-          ls -lh "$APK"/*.apk
+          ls -lh "$APK_DIR"/*.apk
 
-      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
